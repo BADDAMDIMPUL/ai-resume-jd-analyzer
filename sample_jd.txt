@@ -1,0 +1,7 @@
+Role: Junior AI Engineer
+
+Requirements:
+- Strong foundation in Python and SQL
+- Experience with LLM APIs (e.g., Gemini, OpenAI) and structured outputs (Pydantic/JSON)
+- Familiarity with Git version control
+- Bonus: Experience with Docker, FastAPI, or RAG pipelines

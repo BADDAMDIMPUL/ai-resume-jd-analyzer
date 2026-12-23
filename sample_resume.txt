@@ -1,0 +1,9 @@
+Baddam Dimpul Reddy
+B.Tech Graduate | Aspiring AI Engineer
+
+Skills:
+- Python, SQL, Git, Visual Studio Code
+- Google GenAI SDK, Pydantic, Prompt Engineering
+
+Projects:
+- AI Resume-to-JD Analyzer: Built a Python CLI tool using Gemini API and Pydantic structured outputs to score candidate resumes against job descriptions.
