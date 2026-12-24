@@ -1,4 +1,6 @@
 import os
+import time
+from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
@@ -11,10 +13,14 @@ load_dotenv()
 
 # 1. Pydantic Schema (from Day 1)
 class ResumeAnalysis(BaseModel):
-    score: int = Field(description="Match score from 0 to 100 based strictly on explicit skill matches.")
-    matched_skills: list[str] = Field(description="Skills explicitly present in both the resume and JD.")
-    missing_skills: list[str] = Field(description="Skills required or preferred in the JD but missing from the resume.")
-    summary: str = Field(description="A concise 2-3 sentence assessment of the candidate's fit.")
+    score: int = Field(
+        description="Match score from 0 to 100 based strictly on explicit skill matches.")
+    matched_skills: list[str] = Field(
+        description="Skills explicitly present in both the resume and JD.")
+    missing_skills: list[str] = Field(
+        description="Skills required or preferred in the JD but missing from the resume.")
+    summary: str = Field(
+        description="A concise 2-3 sentence assessment of the candidate's fit.")
 
 
 # 2. Helper function to read external text files
@@ -25,6 +31,40 @@ def load_text(filepath: str) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+# 3. Retry helper with exponential backoff (Day 3 - Block 2)
+def call_gemini_with_retry(
+    client: genai.Client,
+    model: str,
+    contents: str,
+    config: types.GenerateContentConfig,
+    max_retries: int = 3,
+):
+    for attempt in range(1, max_retries + 1):
+        try:
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+        except APIError as e:
+            if attempt == max_retries:
+                raise
+            wait_seconds = 2 ** attempt  # 2s, 4s
+            print(
+                f"API error on attempt {attempt}/{max_retries} ({e}). Retrying in {wait_seconds}s...")
+            time.sleep(wait_seconds)
+
+
+# 4. Save validated Pydantic report to a timestamped JSON file (Day 3 - Block 3)
+def save_report(result: ResumeAnalysis, output_dir: str = "reports", prefix: str = "report") -> Path:
+    folder = Path(output_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filepath = folder / f"{prefix}_{timestamp}.json"
+    filepath.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    return filepath
+
+
 def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -32,7 +72,6 @@ def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
 
     client = genai.Client(api_key=api_key)
 
-    # 3. System Instruction & Low Temperature (Block 1 concepts)
     config = types.GenerateContentConfig(
         system_instruction=(
             "You are an experienced technical recruiter. "
@@ -54,7 +93,8 @@ def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
     """
 
     try:
-        response = client.models.generate_content(
+        response = call_gemini_with_retry(
+            client=client,
             model="gemini-3.5-flash-lite",
             contents=user_prompt,
             config=config,
@@ -62,7 +102,7 @@ def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
         return ResumeAnalysis.model_validate_json(response.text)
 
     except APIError as e:
-        print(f"Gemini API Error: {e}")
+        print(f"Gemini API Error (after retries): {e}")
         return None
     except Exception as e:
         print(f"Unexpected Error: {e}")
@@ -71,16 +111,38 @@ def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
 
 if __name__ == "__main__":
     try:
-        resume = load_text("sample_resume.txt")
-        jd = load_text("sample_jd.txt")
-        print("Analyzing resume against job description...\n")
+        jd = load_text("samples/sample_jd.txt")
+        resumes_dir = Path("samples/resumes")
 
-        result = analyze_resume(resume, jd)
-        if result:
-            print(f"Match Score: {result.score}/100")
-            print(f"Matched Skills: {', '.join(result.matched_skills)}")
-            print(f"Missing Skills: {', '.join(result.missing_skills)}")
-            print(f"\nSummary:\n{result.summary}")
+        if not resumes_dir.exists():
+            raise FileNotFoundError(f"Could not find folder: {resumes_dir}")
+
+        resume_files = sorted(resumes_dir.glob("*.txt"))
+        if not resume_files:
+            raise FileNotFoundError(
+                f"No .txt resume files found in {resumes_dir}")
+
+        print(
+            f"Found {len(resume_files)} resume(s). Starting batch analysis...\n")
+
+        rankings = []
+        for resume_path in resume_files:
+            print(f"Analyzing: {resume_path.name}...")
+            resume_text = load_text(str(resume_path))
+            result = analyze_resume(resume_text, jd)
+
+            if result:
+                saved_path = save_report(result, prefix=resume_path.stem)
+                rankings.append((resume_path.stem, result.score, saved_path))
+                print(f"  -> Score: {result.score}/100 | Saved: {saved_path}")
+            else:
+                print(f"  -> Failed to analyze {resume_path.name}")
+
+        rankings.sort(key=lambda item: item[1], reverse=True)
+
+        print("\n=== RANKED CANDIDATE SUMMARY ===")
+        for rank, (name, score, path) in enumerate(rankings, start=1):
+            print(f"{rank}. {name}: {score}/100 ({path.name})")
 
     except (FileNotFoundError, ValueError) as e:
         print(f"Setup Error: {e}")

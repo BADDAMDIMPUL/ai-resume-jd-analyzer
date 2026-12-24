@@ -1,0 +1,5 @@
+﻿Name: Candidate B
+Skills: HTML, CSS, JavaScript, Excel
+Experience:
+- Built static portfolio websites using HTML and CSS.
+- Created basic spreadsheets for college club budgeting.
