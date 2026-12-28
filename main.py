@@ -129,6 +129,11 @@ if __name__ == "__main__":
         for resume_path in resume_files:
             print(f"Analyzing: {resume_path.name}...")
             resume_text = load_text(str(resume_path))
+
+            if not resume_text:
+                print(f"  -> Skipping empty file: {resume_path.name}")
+                continue
+
             result = analyze_resume(resume_text, jd)
 
             if result:

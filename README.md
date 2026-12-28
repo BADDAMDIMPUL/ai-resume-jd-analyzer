@@ -18,10 +18,16 @@ A Python tool that compares a resume against a job description using the Gemini 
 - Added `save_report()` to export each validated Pydantic result as a timestamped JSON file in `reports/` (added to `.gitignore`)
 - Upgraded `main.py` to **Batch Mode** to analyze multiple `.txt` resumes in `samples/resumes/` and print a ranked candidate summary
 
+## Day 4 Progress
+- Added edge-case test resumes (`edge_empty.txt`, `edge_gibberish.txt`, `edge_messy.txt`) to verify scoring resilience
+- Added a local empty-file guardrail in `main.py` to skip blank or whitespace-only resumes before calling the Gemini API
+- Added an automated `pytest` suite (`test_schema.py`) covering Pydantic schema validation, file loading, empty-file handling, and JSON report export
+
 ## Project Structure
 - `main.py` — Core analyzer, retry helper, JSON report saver, and batch runner
+- `test_schema.py` — Automated `pytest` unit tests for schema, file loading, and report saving
 - `samples/sample_jd.txt` — Target job description
-- `samples/resumes/` — Candidate resume `.txt` files (e.g., `candidate_a.txt`, `candidate_b.txt`)
+- `samples/resumes/` — Candidate resume `.txt` files (`candidate_a.txt`, `candidate_b.txt`, and edge-case samples)
 - `reports/` — Generated timestamped JSON reports (gitignored)
 
 ## Setup & Run
