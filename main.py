@@ -1,3 +1,4 @@
+import csv
 import os
 import time
 from datetime import datetime
@@ -11,16 +12,22 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 
-# 1. Pydantic Schema (from Day 1)
+# 1. Pydantic Schema (Day 1 + Day 5 bounds guardrail)
 class ResumeAnalysis(BaseModel):
     score: int = Field(
-        description="Match score from 0 to 100 based strictly on explicit skill matches.")
+        ge=0,
+        le=100,
+        description="Match score from 0 to 100 based strictly on explicit skill matches."
+    )
     matched_skills: list[str] = Field(
-        description="Skills explicitly present in both the resume and JD.")
+        description="Skills explicitly present in both the resume and JD."
+    )
     missing_skills: list[str] = Field(
-        description="Skills required or preferred in the JD but missing from the resume.")
+        description="Skills required or preferred in the JD but missing from the resume."
+    )
     summary: str = Field(
-        description="A concise 2-3 sentence assessment of the candidate's fit.")
+        description="A concise 2-3 sentence assessment of the candidate's fit."
+    )
 
 
 # 2. Helper function to read external text files
@@ -31,7 +38,7 @@ def load_text(filepath: str) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-# 3. Retry helper with exponential backoff (Day 3 - Block 2)
+# 3. Retry helper with exponential backoff (Day 3)
 def call_gemini_with_retry(
     client: genai.Client,
     model: str,
@@ -51,17 +58,52 @@ def call_gemini_with_retry(
                 raise
             wait_seconds = 2 ** attempt  # 2s, 4s
             print(
-                f"API error on attempt {attempt}/{max_retries} ({e}). Retrying in {wait_seconds}s...")
+                f"API error on attempt {attempt}/{max_retries} ({e}). Retrying in {wait_seconds}s..."
+            )
             time.sleep(wait_seconds)
 
 
-# 4. Save validated Pydantic report to a timestamped JSON file (Day 3 - Block 3)
+# 4. Save validated Pydantic report to a timestamped JSON file (Day 3)
 def save_report(result: ResumeAnalysis, output_dir: str = "reports", prefix: str = "report") -> Path:
     folder = Path(output_dir)
     folder.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filepath = folder / f"{prefix}_{timestamp}.json"
     filepath.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    return filepath
+
+
+# 5. Save ranked batch summary to a CSV leaderboard (Day 5)
+def save_summary_csv(
+    rankings: list[tuple[str, ResumeAnalysis, Path]],
+    output_dir: str = "reports",
+) -> Path:
+    folder = Path(output_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filepath = folder / f"summary_{timestamp}.csv"
+
+    with filepath.open("w", newline="", encoding="utf-8") as csvfile:
+        writer = csv.writer(csvfile)
+        writer.writerow([
+            "Rank",
+            "Candidate",
+            "Score",
+            "Matched Skills",
+            "Missing Skills",
+            "Summary",
+            "JSON Report",
+        ])
+        for rank, (name, analysis, report_path) in enumerate(rankings, start=1):
+            writer.writerow([
+                rank,
+                name,
+                analysis.score,
+                ", ".join(analysis.matched_skills),
+                ", ".join(analysis.missing_skills),
+                analysis.summary,
+                report_path.name,
+            ])
     return filepath
 
 
@@ -120,12 +162,14 @@ if __name__ == "__main__":
         resume_files = sorted(resumes_dir.glob("*.txt"))
         if not resume_files:
             raise FileNotFoundError(
-                f"No .txt resume files found in {resumes_dir}")
+                f"No .txt resume files found in {resumes_dir}"
+            )
 
         print(
-            f"Found {len(resume_files)} resume(s). Starting batch analysis...\n")
+            f"Found {len(resume_files)} resume(s). Starting batch analysis...\n"
+        )
 
-        rankings = []
+        rankings: list[tuple[str, ResumeAnalysis, Path]] = []
         for resume_path in resume_files:
             print(f"Analyzing: {resume_path.name}...")
             resume_text = load_text(str(resume_path))
@@ -138,16 +182,20 @@ if __name__ == "__main__":
 
             if result:
                 saved_path = save_report(result, prefix=resume_path.stem)
-                rankings.append((resume_path.stem, result.score, saved_path))
+                rankings.append((resume_path.stem, result, saved_path))
                 print(f"  -> Score: {result.score}/100 | Saved: {saved_path}")
             else:
                 print(f"  -> Failed to analyze {resume_path.name}")
 
-        rankings.sort(key=lambda item: item[1], reverse=True)
+        rankings.sort(key=lambda item: item[1].score, reverse=True)
 
         print("\n=== RANKED CANDIDATE SUMMARY ===")
-        for rank, (name, score, path) in enumerate(rankings, start=1):
-            print(f"{rank}. {name}: {score}/100 ({path.name})")
+        for rank, (name, analysis, path) in enumerate(rankings, start=1):
+            print(f"{rank}. {name}: {analysis.score}/100 ({path.name})")
+
+        if rankings:
+            csv_path = save_summary_csv(rankings)
+            print(f"\nCSV leaderboard saved to: {csv_path}")
 
     except (FileNotFoundError, ValueError) as e:
         print(f"Setup Error: {e}")

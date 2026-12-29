@@ -23,12 +23,17 @@ A Python tool that compares a resume against a job description using the Gemini 
 - Added a local empty-file guardrail in `main.py` to skip blank or whitespace-only resumes before calling the Gemini API
 - Added an automated `pytest` suite (`test_schema.py`) covering Pydantic schema validation, file loading, empty-file handling, and JSON report export
 
+## Day 5 Progress
+- Locked `score` in `ResumeAnalysis` to `0–100` using Pydantic `Field(ge=0, le=100)`
+- Added `save_summary_csv()` to export a ranked CSV leaderboard (`reports/summary_<timestamp>.csv`) alongside individual JSON reports
+- Expanded `test_schema.py` to **9 passing tests**, covering out-of-range scores (`-5`, `101`, `150`) and CSV leaderboard export
+
 ## Project Structure
-- `main.py` — Core analyzer, retry helper, JSON report saver, and batch runner
-- `test_schema.py` — Automated `pytest` unit tests for schema, file loading, and report saving
+- `main.py` — Core analyzer, retry helper, JSON report saver, CSV leaderboard exporter, and batch runner
+- `test_schema.py` — Automated `pytest` unit tests for schema, bounds, file loading, JSON export, and CSV leaderboard
 - `samples/sample_jd.txt` — Target job description
 - `samples/resumes/` — Candidate resume `.txt` files (`candidate_a.txt`, `candidate_b.txt`, and edge-case samples)
-- `reports/` — Generated timestamped JSON reports (gitignored)
+- `reports/` — Generated timestamped JSON reports and CSV leaderboards (gitignored)
 
 ## Setup & Run
 1. Add your Gemini API key to a `.env` file:
