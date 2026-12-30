@@ -1,3 +1,4 @@
+import argparse
 import csv
 import os
 import time
@@ -107,6 +108,29 @@ def save_summary_csv(
     return filepath
 
 
+# 6. CLI argument parser
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Analyze and rank a folder of resumes against a job description."
+    )
+    parser.add_argument(
+        "--jd",
+        default="samples/sample_jd.txt",
+        help="Path to the job description text file (default: samples/sample_jd.txt)",
+    )
+    parser.add_argument(
+        "--resumes",
+        default="samples/resumes",
+        help="Folder containing candidate .txt resumes (default: samples/resumes)",
+    )
+    parser.add_argument(
+        "--out",
+        default="reports",
+        help="Output folder for JSON reports and CSV leaderboard (default: reports)",
+    )
+    return parser.parse_args()
+
+
 def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -152,9 +176,11 @@ def analyze_resume(resume_text: str, jd_text: str) -> ResumeAnalysis | None:
 
 
 if __name__ == "__main__":
+    args = parse_args()
+
     try:
-        jd = load_text("samples/sample_jd.txt")
-        resumes_dir = Path("samples/resumes")
+        jd = load_text(args.jd)
+        resumes_dir = Path(args.resumes)
 
         if not resumes_dir.exists():
             raise FileNotFoundError(f"Could not find folder: {resumes_dir}")
@@ -181,7 +207,9 @@ if __name__ == "__main__":
             result = analyze_resume(resume_text, jd)
 
             if result:
-                saved_path = save_report(result, prefix=resume_path.stem)
+                saved_path = save_report(
+                    result, output_dir=args.out, prefix=resume_path.stem
+                )
                 rankings.append((resume_path.stem, result, saved_path))
                 print(f"  -> Score: {result.score}/100 | Saved: {saved_path}")
             else:
@@ -194,7 +222,7 @@ if __name__ == "__main__":
             print(f"{rank}. {name}: {analysis.score}/100 ({path.name})")
 
         if rankings:
-            csv_path = save_summary_csv(rankings)
+            csv_path = save_summary_csv(rankings, output_dir=args.out)
             print(f"\nCSV leaderboard saved to: {csv_path}")
 
     except (FileNotFoundError, ValueError) as e:
