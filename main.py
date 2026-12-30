@@ -108,7 +108,19 @@ def save_summary_csv(
     return filepath
 
 
-# 6. CLI argument parser
+# 6. Filter and limit ranked candidates (Block 4)
+def filter_rankings(
+    rankings: list[tuple[str, ResumeAnalysis, Path]],
+    min_score: int = 0,
+    top: int | None = None,
+) -> list[tuple[str, ResumeAnalysis, Path]]:
+    filtered = [item for item in rankings if item[1].score >= min_score]
+    if top is not None:
+        filtered = filtered[:top]
+    return filtered
+
+
+# 7. CLI argument parser
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Analyze and rank a folder of resumes against a job description."
@@ -127,6 +139,18 @@ def parse_args() -> argparse.Namespace:
         "--out",
         default="reports",
         help="Output folder for JSON reports and CSV leaderboard (default: reports)",
+    )
+    parser.add_argument(
+        "--min-score",
+        type=int,
+        default=0,
+        help="Only include candidates with score >= min-score (default: 0)",
+    )
+    parser.add_argument(
+        "--top",
+        type=int,
+        default=None,
+        help="Only include the top N candidates in the summary and CSV (default: all)",
     )
     return parser.parse_args()
 
@@ -216,10 +240,15 @@ if __name__ == "__main__":
                 print(f"  -> Failed to analyze {resume_path.name}")
 
         rankings.sort(key=lambda item: item[1].score, reverse=True)
+        rankings = filter_rankings(
+            rankings, min_score=args.min_score, top=args.top)
 
         print("\n=== RANKED CANDIDATE SUMMARY ===")
-        for rank, (name, analysis, path) in enumerate(rankings, start=1):
-            print(f"{rank}. {name}: {analysis.score}/100 ({path.name})")
+        if not rankings:
+            print("No candidates matched the given filter criteria.")
+        else:
+            for rank, (name, analysis, path) in enumerate(rankings, start=1):
+                print(f"{rank}. {name}: {analysis.score}/100 ({path.name})")
 
         if rankings:
             csv_path = save_summary_csv(rankings, output_dir=args.out)

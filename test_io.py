@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
 import pytest
-from main import ResumeAnalysis, load_text, save_summary_csv
+from main import ResumeAnalysis, filter_rankings, load_text, save_summary_csv
 
 
 def test_load_text_reads_and_strips(tmp_path: Path):
@@ -57,3 +57,49 @@ def test_save_summary_csv_creates_ranked_leaderboard(tmp_path: Path):
     assert rows[2][0] == "2"
     assert rows[2][1] == "bob"
     assert rows[2][2] == "60"
+
+
+def _make_sample_rankings(tmp_path: Path):
+    candidates = [
+        ("alice", 90),
+        ("bob", 70),
+        ("charlie", 40),
+        ("dana", 10),
+    ]
+    return [
+        (
+            name,
+            ResumeAnalysis(
+                score=score,
+                matched_skills=["Python"],
+                missing_skills=["SQL"],
+                summary=f"Summary for {name}.",
+            ),
+            tmp_path / f"{name}.json",
+        )
+        for name, score in candidates
+    ]
+
+
+def test_filter_rankings_min_score(tmp_path: Path):
+    rankings = _make_sample_rankings(tmp_path)
+    result = filter_rankings(rankings, min_score=70)
+    assert [item[0] for item in result] == ["alice", "bob"]
+
+
+def test_filter_rankings_top_n(tmp_path: Path):
+    rankings = _make_sample_rankings(tmp_path)
+    result = filter_rankings(rankings, top=2)
+    assert [item[0] for item in result] == ["alice", "bob"]
+
+
+def test_filter_rankings_combined(tmp_path: Path):
+    rankings = _make_sample_rankings(tmp_path)
+    result = filter_rankings(rankings, min_score=40, top=2)
+    assert [item[0] for item in result] == ["alice", "bob"]
+
+
+def test_filter_rankings_no_matches(tmp_path: Path):
+    rankings = _make_sample_rankings(tmp_path)
+    result = filter_rankings(rankings, min_score=95)
+    assert result == []

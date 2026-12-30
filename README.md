@@ -1,6 +1,6 @@
 # AI Resume & JD Analyzer
 
-A Python tool that compares a resume against a job description using the Gemini API and returns structured JSON feedback via Pydantic.
+A Python CLI tool that compares a batch of resumes against a job description using the Gemini API (`gemini-3.5-flash-lite`) and returns structured JSON feedback and ranked CSV leaderboards via Pydantic.
 
 ## Day 1 Progress
 - Set up isolated Python `venv` and `.env` / `.gitignore` security
@@ -28,14 +28,24 @@ A Python tool that compares a resume against a job description using the Gemini 
 - Added `save_summary_csv()` to export a ranked CSV leaderboard (`reports/summary_<timestamp>.csv`) alongside individual JSON reports
 - Expanded `test_schema.py` to **9 passing tests**, covering out-of-range scores (`-5`, `101`, `150`) and CSV leaderboard export
 
+## Day 6 Progress
+- Added `argparse` CLI support (`--jd`, `--resumes`, `--out`) via `parse_args()` for configurable terminal runs
+- Added `filter_rankings()` helper along with `--min-score` and `--top` CLI flags to filter and limit ranked candidates in both terminal output and CSV export
+- Added `test_io.py` covering `load_text()`, `save_summary_csv()`, and `filter_rankings()`, bringing the offline `pytest` suite to **16 passing tests**
+- Generated pinned `requirements.txt` for reproducible installs
+
 ## Project Structure
-- `main.py` — Core analyzer, retry helper, JSON report saver, CSV leaderboard exporter, and batch runner
+- `main.py` — Core analyzer, retry helper, JSON report saver, CSV leaderboard exporter, `filter_rankings()`, and `argparse` CLI batch runner
 - `test_schema.py` — Automated `pytest` unit tests for schema, bounds, file loading, JSON export, and CSV leaderboard
+- `test_io.py` — Additional `pytest` unit tests for `load_text()`, CSV leaderboard output, and `filter_rankings()`
+- `requirements.txt` — Pinned project dependencies
 - `samples/sample_jd.txt` — Target job description
 - `samples/resumes/` — Candidate resume `.txt` files (`candidate_a.txt`, `candidate_b.txt`, and edge-case samples)
 - `reports/` — Generated timestamped JSON reports and CSV leaderboards (gitignored)
 
 ## Setup & Run
-1. Add your Gemini API key to a `.env` file:
-   ```env
-   GEMINI_API_KEY=your_api_key_here
+1. Create and activate your virtual environment: `python -m venv venv` then `.\venv\Scripts\Activate.ps1`
+2. Install dependencies: `pip install -r requirements.txt`
+3. Add your Gemini API key to a `.env` file: `GEMINI_API_KEY=your_api_key_here`
+4. Run the analyzer: `python main.py`, `python main.py --jd samples/sample_jd.txt --resumes samples/resumes --out reports`, `python main.py --min-score 50 --top 3`, or `python main.py --help`
+5. Run the offline test suite: `pytest -v`
